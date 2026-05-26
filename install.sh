@@ -2,6 +2,7 @@
 set -Eeuo pipefail
 
 ISAAC_SIM_ZIP="${ISAAC_SIM_ZIP:-$HOME/Downloads/isaac-sim-standalone-5.1.0-linux-x86_64.zip}"
+ISAAC_SIM_URL="${ISAAC_SIM_URL:-https://downloads.isaacsim.nvidia.com/isaac-sim-standalone-5.1.0-linux-x86_64.zip}"
 ISAACSIM_PATH="${ISAACSIM_PATH:-$HOME/isaacsim}"
 ISAACLAB_DIR="${ISAACLAB_DIR:-$HOME/IsaacLab}"
 ISAACLAB_REPO="${ISAACLAB_REPO:-https://github.com/isaac-sim/IsaacLab.git}"
@@ -104,6 +105,7 @@ ${BLUE}AILab Isaac / NVIDIA / RT Kernel Installer${NC}
 
 Current settings:
   Isaac Sim zip:        $ISAAC_SIM_ZIP
+  Isaac Sim URL:        $ISAAC_SIM_URL
   Isaac Sim path:       $ISAACSIM_PATH
   IsaacLab path:        $ISAACLAB_DIR
   IsaacLab repo:        $ISAACLAB_REPO
@@ -130,9 +132,9 @@ check_ubuntu() {
 
 install_isaacsim() {
   log "Installing Isaac Sim from $ISAAC_SIM_ZIP"
-  [[ -f "$ISAAC_SIM_ZIP" ]] || die "Isaac Sim zip not found: $ISAAC_SIM_ZIP"
 
-  apt_install unzip
+  apt_install unzip curl
+  download_isaacsim_archive
 
   if [[ -d "$ISAACSIM_PATH" ]] && [[ -n "$(find "$ISAACSIM_PATH" -mindepth 1 -maxdepth 1 2>/dev/null)" ]]; then
     warn "Isaac Sim directory already exists and is not empty: $ISAACSIM_PATH"
@@ -250,6 +252,32 @@ download_with_fallback() {
   done
 
   return 1
+}
+
+download_isaacsim_archive() {
+  if [[ -f "$ISAAC_SIM_ZIP" ]]; then
+    ok "Using existing Isaac Sim archive: $ISAAC_SIM_ZIP"
+    return 0
+  fi
+
+  warn "Isaac Sim archive was not found locally."
+  printf 'Download URL: %s\n' "$ISAAC_SIM_URL"
+  warn "By downloading and using Isaac Sim, the user must comply with NVIDIA Isaac Sim license terms."
+  confirm "Download Isaac Sim automatically now?" || die "Isaac Sim archive is required: $ISAAC_SIM_ZIP"
+
+  mkdir -p "$(dirname "$ISAAC_SIM_ZIP")"
+
+  if command -v curl >/dev/null 2>&1; then
+    curl -fL --continue-at - "$ISAAC_SIM_URL" -o "$ISAAC_SIM_ZIP"
+  elif command -v wget >/dev/null 2>&1; then
+    wget -c "$ISAAC_SIM_URL" -O "$ISAAC_SIM_ZIP"
+  else
+    apt_install curl
+    curl -fL --continue-at - "$ISAAC_SIM_URL" -o "$ISAAC_SIM_ZIP"
+  fi
+
+  [[ -s "$ISAAC_SIM_ZIP" ]] || die "Downloaded Isaac Sim archive is empty: $ISAAC_SIM_ZIP"
+  ok "Isaac Sim archive downloaded: $ISAAC_SIM_ZIP"
 }
 
 install_rt_permissions() {
