@@ -126,10 +126,25 @@ check_ubuntu() {
 # Isaac Sim install
 # -----------------------------------------------------------------------------
 
+validate_isaacsim_archive() {
+  local archive="$1"
+
+  [[ -s "$archive" ]] || return 1
+  unzip -tq "$archive" >/dev/null
+}
+
 download_isaacsim_archive() {
+  local partial_zip="${ISAAC_SIM_ZIP}.part"
+
   if [[ -f "$ISAAC_SIM_ZIP" ]]; then
-    ok "Using existing Isaac Sim archive: $ISAAC_SIM_ZIP"
-    return 0
+    if ! validate_isaacsim_archive "$ISAAC_SIM_ZIP"; then
+      warn "Existing Isaac Sim archive is incomplete or corrupted: $ISAAC_SIM_ZIP"
+      confirm "Delete it and download again?" || die "Invalid Isaac Sim archive: $ISAAC_SIM_ZIP"
+      rm -f "$ISAAC_SIM_ZIP"
+    else
+      ok "Using existing Isaac Sim archive: $ISAAC_SIM_ZIP"
+      return 0
+    fi
   fi
 
   warn "Isaac Sim archive was not found locally."
@@ -140,15 +155,21 @@ download_isaacsim_archive() {
   mkdir -p "$(dirname "$ISAAC_SIM_ZIP")"
 
   if command -v curl >/dev/null 2>&1; then
-    curl -fL --continue-at - "$ISAAC_SIM_URL" -o "$ISAAC_SIM_ZIP"
+    curl -fL --continue-at - "$ISAAC_SIM_URL" -o "$partial_zip"
   elif command -v wget >/dev/null 2>&1; then
-    wget -c "$ISAAC_SIM_URL" -O "$ISAAC_SIM_ZIP"
+    wget -c "$ISAAC_SIM_URL" -O "$partial_zip"
   else
     apt_install curl
-    curl -fL --continue-at - "$ISAAC_SIM_URL" -o "$ISAAC_SIM_ZIP"
+    curl -fL --continue-at - "$ISAAC_SIM_URL" -o "$partial_zip"
   fi
 
-  [[ -s "$ISAAC_SIM_ZIP" ]] || die "Downloaded Isaac Sim archive is empty: $ISAAC_SIM_ZIP"
+  if ! validate_isaacsim_archive "$partial_zip"; then
+    warn "Downloaded Isaac Sim archive did not pass zip validation: $partial_zip"
+    warn "Keeping partial file for resume; rerun the script to continue downloading."
+    die "Isaac Sim download is incomplete or corrupted."
+  fi
+
+  mv -f "$partial_zip" "$ISAAC_SIM_ZIP"
   ok "Isaac Sim archive downloaded: $ISAAC_SIM_ZIP"
 }
 
