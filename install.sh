@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
+# -----------------------------------------------------------------------------
+# Configuration
+# -----------------------------------------------------------------------------
+
 ISAAC_SIM_ZIP="${ISAAC_SIM_ZIP:-$HOME/Downloads/isaac-sim-standalone-5.1.0-linux-x86_64.zip}"
 ISAAC_SIM_URL="${ISAAC_SIM_URL:-https://downloads.isaacsim.nvidia.com/isaac-sim-standalone-5.1.0-linux-x86_64.zip}"
 ISAACSIM_PATH="${ISAACSIM_PATH:-$HOME/isaacsim}"
@@ -12,6 +16,10 @@ NVIDIA_DKMS_PACKAGE="${NVIDIA_DKMS_PACKAGE:-nvidia-dkms-${NVIDIA_DRIVER_PACKAGE#
 RT_KERNEL_VERSION="${RT_KERNEL_VERSION:-6.18.13}"
 RT_PATCH_VERSION="${RT_PATCH_VERSION:-rt4}"
 RT_BUILD_DIR="${RT_BUILD_DIR:-$HOME/rt-kernel-build}"
+
+# -----------------------------------------------------------------------------
+# Terminal output
+# -----------------------------------------------------------------------------
 
 RED=$'\033[0;31m'
 GREEN=$'\033[0;32m'
@@ -35,6 +43,10 @@ die() {
   printf '%s\n' "${RED}ERROR:${NC} $*" >&2
   exit 1
 }
+
+# -----------------------------------------------------------------------------
+# Common helpers
+# -----------------------------------------------------------------------------
 
 confirm() {
   local prompt="${1:-Continue?}"
@@ -98,26 +110,6 @@ apt_install() {
   sudo apt-get install -y "$@"
 }
 
-print_header() {
-  clear
-  cat <<EOF
-${BLUE}AILab Isaac / NVIDIA / RT Kernel Installer${NC}
-
-Current settings:
-  Isaac Sim zip:        $ISAAC_SIM_ZIP
-  Isaac Sim URL:        $ISAAC_SIM_URL
-  Isaac Sim path:       $ISAACSIM_PATH
-  IsaacLab path:        $ISAACLAB_DIR
-  IsaacLab repo:        $ISAACLAB_REPO
-  GitHub proxy:         ${GITHUB_PROXY:-disabled}
-  NVIDIA driver:        $NVIDIA_DRIVER_PACKAGE
-  NVIDIA DKMS package:  $NVIDIA_DKMS_PACKAGE
-  RT kernel version:    ${RT_KERNEL_VERSION}-${RT_PATCH_VERSION}
-  RT build directory:   $RT_BUILD_DIR
-
-EOF
-}
-
 check_ubuntu() {
   if [[ -r /etc/os-release ]]; then
     # shellcheck disable=SC1091
@@ -128,6 +120,36 @@ check_ubuntu() {
       log "Detected ${PRETTY_NAME:-Ubuntu}."
     fi
   fi
+}
+
+# -----------------------------------------------------------------------------
+# Isaac Sim install
+# -----------------------------------------------------------------------------
+
+download_isaacsim_archive() {
+  if [[ -f "$ISAAC_SIM_ZIP" ]]; then
+    ok "Using existing Isaac Sim archive: $ISAAC_SIM_ZIP"
+    return 0
+  fi
+
+  warn "Isaac Sim archive was not found locally."
+  printf 'Download URL: %s\n' "$ISAAC_SIM_URL"
+  warn "By downloading and using Isaac Sim, the user must comply with NVIDIA Isaac Sim license terms."
+  confirm "Download Isaac Sim automatically now?" || die "Isaac Sim archive is required: $ISAAC_SIM_ZIP"
+
+  mkdir -p "$(dirname "$ISAAC_SIM_ZIP")"
+
+  if command -v curl >/dev/null 2>&1; then
+    curl -fL --continue-at - "$ISAAC_SIM_URL" -o "$ISAAC_SIM_ZIP"
+  elif command -v wget >/dev/null 2>&1; then
+    wget -c "$ISAAC_SIM_URL" -O "$ISAAC_SIM_ZIP"
+  else
+    apt_install curl
+    curl -fL --continue-at - "$ISAAC_SIM_URL" -o "$ISAAC_SIM_ZIP"
+  fi
+
+  [[ -s "$ISAAC_SIM_ZIP" ]] || die "Downloaded Isaac Sim archive is empty: $ISAAC_SIM_ZIP"
+  ok "Isaac Sim archive downloaded: $ISAAC_SIM_ZIP"
 }
 
 install_isaacsim() {
@@ -157,6 +179,10 @@ install_isaacsim() {
 
   ok "Isaac Sim installation step finished."
 }
+
+# -----------------------------------------------------------------------------
+# IsaacLab install
+# -----------------------------------------------------------------------------
 
 install_isaaclab() {
   local clone_url
@@ -191,6 +217,10 @@ install_isaaclab() {
   ok "IsaacLab installation step finished."
 }
 
+# -----------------------------------------------------------------------------
+# GitHub proxy
+# -----------------------------------------------------------------------------
+
 configure_github_proxy() {
   local input
 
@@ -208,6 +238,10 @@ configure_github_proxy() {
 
   ok "GitHub proxy is now: ${GITHUB_PROXY:-disabled}"
 }
+
+# -----------------------------------------------------------------------------
+# NVIDIA driver reinstall
+# -----------------------------------------------------------------------------
 
 reinstall_nvidia_driver() {
   warn "This will purge NVIDIA/CUDA packages and remove NVIDIA/CUDA apt source files."
@@ -234,6 +268,10 @@ reinstall_nvidia_driver() {
   ok "NVIDIA driver reinstall step finished. Reboot is recommended."
 }
 
+# -----------------------------------------------------------------------------
+# Realtime kernel install
+# -----------------------------------------------------------------------------
+
 kernel_major_minor() {
   local version="$1"
   awk -F. '{print $1 "." $2}' <<<"$version"
@@ -252,32 +290,6 @@ download_with_fallback() {
   done
 
   return 1
-}
-
-download_isaacsim_archive() {
-  if [[ -f "$ISAAC_SIM_ZIP" ]]; then
-    ok "Using existing Isaac Sim archive: $ISAAC_SIM_ZIP"
-    return 0
-  fi
-
-  warn "Isaac Sim archive was not found locally."
-  printf 'Download URL: %s\n' "$ISAAC_SIM_URL"
-  warn "By downloading and using Isaac Sim, the user must comply with NVIDIA Isaac Sim license terms."
-  confirm "Download Isaac Sim automatically now?" || die "Isaac Sim archive is required: $ISAAC_SIM_ZIP"
-
-  mkdir -p "$(dirname "$ISAAC_SIM_ZIP")"
-
-  if command -v curl >/dev/null 2>&1; then
-    curl -fL --continue-at - "$ISAAC_SIM_URL" -o "$ISAAC_SIM_ZIP"
-  elif command -v wget >/dev/null 2>&1; then
-    wget -c "$ISAAC_SIM_URL" -O "$ISAAC_SIM_ZIP"
-  else
-    apt_install curl
-    curl -fL --continue-at - "$ISAAC_SIM_URL" -o "$ISAAC_SIM_ZIP"
-  fi
-
-  [[ -s "$ISAAC_SIM_ZIP" ]] || die "Downloaded Isaac Sim archive is empty: $ISAAC_SIM_ZIP"
-  ok "Isaac Sim archive downloaded: $ISAAC_SIM_ZIP"
 }
 
 install_rt_permissions() {
@@ -378,6 +390,10 @@ install_rt_kernel() {
   popd >/dev/null
 }
 
+# -----------------------------------------------------------------------------
+# Verification
+# -----------------------------------------------------------------------------
+
 verify_status() {
   print_header
   check_ubuntu
@@ -407,6 +423,30 @@ verify_status() {
   else
     warn "/sys/kernel/realtime not found. Current kernel may not be PREEMPT_RT."
   fi
+}
+
+# -----------------------------------------------------------------------------
+# Main menu
+# -----------------------------------------------------------------------------
+
+print_header() {
+  clear
+  cat <<EOF
+${BLUE}AILab Isaac / NVIDIA / RT Kernel Installer${NC}
+
+Current settings:
+  Isaac Sim zip:        $ISAAC_SIM_ZIP
+  Isaac Sim URL:        $ISAAC_SIM_URL
+  Isaac Sim path:       $ISAACSIM_PATH
+  IsaacLab path:        $ISAACLAB_DIR
+  IsaacLab repo:        $ISAACLAB_REPO
+  GitHub proxy:         ${GITHUB_PROXY:-disabled}
+  NVIDIA driver:        $NVIDIA_DRIVER_PACKAGE
+  NVIDIA DKMS package:  $NVIDIA_DKMS_PACKAGE
+  RT kernel version:    ${RT_KERNEL_VERSION}-${RT_PATCH_VERSION}
+  RT build directory:   $RT_BUILD_DIR
+
+EOF
 }
 
 install_all() {
